@@ -1,0 +1,15 @@
+{
+  "name": "openworld",
+  "private": true,
+  "description": "An open-world creature game in one small HTML file, drawn with WebGPU or WebGL2",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:readable": "node build.mjs --readable",
+    "build:dev": "node build.mjs --dev"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

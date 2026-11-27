@@ -1,0 +1,18 @@
+# The room server: npm run dev (local, ws://127.0.0.1:8787), npm test, npm run deploy (needs a Cloudflare login)
+name = "wild-vale-rooms"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+# the Workers Free plan only offers SQLite-backed Durable Objects
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[vars]
+# the pages allowed to open rooms, comma-separated (* for any). Keep the exact Pages hostname here.
+# Update this if Cloudflare assigns a different hostname or a custom domain is added.
+ALLOWED_ORIGINS = "https://openworld-by5.pages.dev,http://127.0.0.1:8123,http://localhost:8123"

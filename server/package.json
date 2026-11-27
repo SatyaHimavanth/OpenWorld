@@ -1,0 +1,15 @@
+{
+  "name": "wild-vale-rooms",
+  "private": true,
+  "description": "The room server for playing OpenWorld together: a Cloudflare Worker with one Durable Object per room",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "node local.mjs dev",
+    "test": "node --test test/*.test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.168.0"
+  }
+}

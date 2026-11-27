@@ -1,0 +1,371 @@
+<!doctype html>
+<!-- OpenWorld, Copyright (c) 2026 Satya Himavanth Tripurari. Built on Abyssal Garden, Copyright (c) 2026 Maksymilian Dendura, https://github.com/Noniv/abyssal-garden. Hash functions from Hash without Sine, Copyright (c) 2014 David Hoskins, https://www.shadertoy.com/view/4djSRW. All under the MIT License: https://opensource.org/license/mit -->
+<html lang=en>
+<head>
+<meta charset=utf-8>
+<title>OpenWorld</title>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<meta name=theme-color content=#1d3a2a>
+<link rel=icon href=data:,>
+<style>
+/* The class on <body> is the state of the page:
+   l = loading, m = menu, g = in the game (g p while the mouse is captured), l e = failed to start.
+   The class on <html> is the controls shown (main.js): ts touch, km keyboard and mouse, gp gamepad */
+html { background: #10251a; }
+body {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%; margin: 0; overflow: hidden;
+  background: linear-gradient(#6fa7d8, #b9d9ee 45%, #3f6b3a 46%, #17301d);
+  font: 700 clamp(13px, .7vw + .9vh, 36px)/1.4 system-ui, sans-serif; color: #f4fff0;
+  -webkit-user-select: none; user-select: none;
+}
+/* a phone held upright gets the whole page turned on its side, so the game is always landscape */
+@media (orientation: portrait) and (pointer: coarse) {
+  body { width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
+}
+canvas {
+  position: absolute; width: 100%; height: 100%; touch-action: none; cursor: crosshair;
+  transition: filter 1s, transform 1s, opacity 2s;
+}
+body:not(.g) canvas { filter: blur(.8vmax) brightness(.6); transform: scale(1.05); }
+.l canvas { opacity: 0; }
+
+/* menu: the title, then one cell shared by the loading bar (with tips under it) and the Play button, so nothing jumps
+   when they swap; then the tabs, whose pages share one cell too, so switching between them moves nothing either */
+#m {
+  position: absolute; inset: 0; display: grid; place-content: center; place-content: safe center; justify-items: center; gap: min(1.5em, 4vmin);
+  padding: 1em; overflow-y: auto; text-align: center; background: radial-gradient(#0b1a1000 30%, #0b1a10bb);
+  transition: opacity .5s, visibility .5s;
+}
+.g #m, .g #l, .m #l, .l #d { opacity: 0; visibility: hidden; }
+/* the negative margin takes off the spacing after the last letter, so the letters themselves are centred */
+h1 {
+  margin: 0 -.04em 0 0; font: 900 4.6em/1 system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase;
+  color: #0000; background: linear-gradient(#fff 20%, #b6ff9a 55%, #3fcf5f); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 .06em .18em #000a);
+}
+h1 b { display: inline-block; color: #0000; background: inherit; -webkit-background-clip: text; background-clip: text; animation: wob 2.6s ease-in-out infinite; }
+@keyframes wob { 0%, 100% { transform: scale(1, 1); } 40% { transform: scale(1.08, .9); } 60% { transform: scale(.95, 1.06); } }
+p { margin: 0; }
+/* the panel is 34em wide; a list of controls wider than that widens it on both sides, so it stays centred under the
+   title */
+#a { display: grid; grid-template-columns: minmax(min-content, 34em); justify-content: center; gap: min(.8em, 2.2vmin); width: 34em; max-width: 100%; }
+#g, #pg { display: grid; }
+#g > * { grid-area: 1/1; transition: opacity .8s, visibility .8s; }
+#s, #w, .row span, .kl, #h { font-size: .8em; letter-spacing: .1em; text-transform: uppercase; }
+#p { height: .5em; margin: .4em 0 1em; overflow: hidden; border-radius: 1em; background: #0b1a10; box-shadow: 0 0 0 2px #b6ff9a80, 0 0 1.5em #3fcf5f; }
+#b { display: block; height: 100%; background: linear-gradient(90deg, #3fcf5f, #d2ffb8); transform: scaleX(0); transform-origin: 0; will-change: transform; }
+.e #p { visibility: hidden; }
+.e #s { font-size: 1.1em; letter-spacing: 0; text-transform: none; }
+.e #tp, .e #nv, .e #pg { display: none; }
+/* the tips while it loads: one at a time, all in one cell (the longest sets the height) */
+#tp { display: grid; margin-top: .7em; font-size: .85em; font-weight: 600; opacity: .9; }
+#tp i { grid-area: 1/1; font-style: normal; opacity: 0; transition: opacity .6s; }
+#tp .on { opacity: 1; }
+
+button, a {
+  display: flex; align-items: center; justify-content: center; gap: .6em; padding: .8em 1.4em; border: 0;
+  border-radius: .6em; background: #fff; box-shadow: inset 0 -.2em #0003, 0 .3em 1em #0009;
+  font: 800 1em/1.2 system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase; text-decoration: none;
+  color: #17301d; cursor: pointer; transition: transform .12s, filter .12s;
+}
+button:hover, a:hover { transform: translateY(-.12em); filter: brightness(1.12); }
+button:active, a:active { transform: translateY(.1em); filter: brightness(.9); }
+button:disabled { opacity: .35; pointer-events: none; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+#g { align-items: center; }
+#d { padding: .7em; background: linear-gradient(#d2ffb8, #3fcf5f); font-size: 1.3em; box-shadow: inset 0 -.2em #0003, 0 0 2em #3fcf5fb3; }
+/* the tabs (a gamepad's LB / RB step through them) and their pages */
+#nv { display: flex; align-items: center; gap: .3em; border-bottom: 2px solid #b6ff9a40; }
+#nv button { flex: 1; padding: .6em .2em; border-radius: .5em .5em 0 0; background: none; box-shadow: none; color: #f4fff0b3; font-size: .85em; }
+#nv button:hover { transform: none; background: #b6ff9a1f; color: #f4fff0; }
+#nv .on { color: #b6ff9a; box-shadow: inset 0 -3px #b6ff9a; pointer-events: none; }
+#nv kbd { display: none; padding: .15em .45em; border-radius: .35em; background: #f4fff0; color: #17301d; font: 800 .65em/1.2 system-ui, sans-serif; }
+.gp #nv kbd { display: block; }
+#pg > * { grid-area: 1/1; display: grid; gap: min(.8em, 2.2vmin); align-content: start; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+#pg > .on { opacity: 1; visibility: visible; }
+#cw, #ma, #rm { font-size: .85em; opacity: .9; }
+.row, .kl, #h { padding: 1em 1.6em; border-radius: .7em; background: #0b1a10b8; }
+/* play as, detail level, renderer, controls: buttons in a row, the current one lit */
+.row { display: flex; align-items: center; gap: .4em; padding: .3em; }
+.row span, .row label { flex: 1.1; color: #b6ff9a; }
+.row label { font-size: .8em; letter-spacing: .1em; text-transform: uppercase; }
+.row button { flex: 1.2; padding: .6em 0; background: none; box-shadow: none; color: #f4fff0; font-size: .9em; }
+.row button:hover { background: #b6ff9a33; }
+.row select { flex: 3; min-width: 0; padding: .35em .6em; border: 0; border-radius: .45em; background: #17301d; color: #f4fff0; font: inherit; }
+.row .on { background: linear-gradient(#d2ffb8, #3fcf5f); box-shadow: inset 0 -.2em #0003; color: #17301d; pointer-events: none; }
+/* lists of controls (keys, gamepad buttons): two groups, key caps right-aligned against their labels; the one shown
+   follows the controls on screen, the touch help likewise */
+.kl { display: none; justify-content: center; gap: 2em; text-align: left; font-size: .75em; letter-spacing: .06em; }
+.kl p { display: grid; grid-template-columns: auto auto; align-content: start; align-items: center; gap: .5em .9em; white-space: nowrap; }
+.kl p + p { padding-left: 2em; border-left: 2px solid #b6ff9a40; }
+.kl i { display: flex; justify-self: end; align-items: center; gap: .25em; font-style: normal; }
+.kl b { min-width: 1.1em; padding: .2em .5em; border-radius: .35em; background: #f4fff0; box-shadow: inset 0 -.15em #0004; color: #17301d; text-align: center; }
+#h { display: none; }
+.km #k, .gp #kp { display: flex; }
+.ts #h { display: block; }
+#journal { padding: .8em; border-radius: .7em; background: #0b1a10b8; font-size: .88em; }
+#jg { white-space: pre-line; }
+#je { display: flex; justify-content: center; flex-wrap: wrap; gap: .45em; }
+#je button { font-size: .78em; padding: .55em .75em; }
+#je [hidden] { display: none; }
+/* short screens (a phone on its side, or upright and turned): a tighter menu */
+@media (max-height: 32em), (orientation: portrait) and (max-width: 32em) {
+  #m { gap: 3vmin; padding: .5em 1em; }
+  h1 { font-size: 3.2em; }
+  #a, #pg > * { gap: 2vmin; }
+  #d { padding: .55em; }
+  #nv button { padding: .45em .2em; }
+  .row { padding: .25em; }
+  .row button { padding: .5em 0; }
+  .kl { padding-block: .6em; }
+  .kl p { row-gap: .2em; }
+  #h { padding: .6em 1.2em; font-size: .72em; }
+}
+
+/* in the game: orb counter, stamina, messages, the menu button, touch buttons, the stats line */
+.hud { position: absolute; display: none; pointer-events: none; text-shadow: 0 .1em .4em #000c; }
+.g .hud { display: block; }
+#c2 { top: .8em; left: 1em; font-size: 1.3em; }
+#c2 svg { width: 1em; height: 1em; vertical-align: -.12em; margin-right: .35em; fill: #ffe680; filter: drop-shadow(0 0 .3em #ffd24d); }
+#st { position: absolute; left: 50%; bottom: 14%; width: 7em; height: .45em; margin-left: -3.5em; border-radius: 1em; background: #0007; overflow: hidden; transition: opacity .4s; }
+#st i { display: block; height: 100%; background: linear-gradient(90deg, #ffcf40, #b6ff9a); transform-origin: 0; }
+#t { top: 18%; left: 0; right: 0; text-align: center; font-size: 1.4em; opacity: 0; transform: translateY(.5em); transition: opacity .4s, transform .4s; }
+#t.on { opacity: 1; transform: none; }
+#hint { bottom: 1.2em; left: 0; right: 0; text-align: center; font-size: .85em; opacity: .9; transition: opacity 2s; }
+#hint.off { opacity: 0; }
+#qb { top: 3.1em; left: 0; right: 0; text-align: center; font-size: .88em; }
+#tk, #photoTools { display: none; position: absolute; left: 50%; transform: translateX(-50%); }
+.g #tk.on { display: flex; bottom: 21%; padding: .45em .75em; font-size: .78em; }
+.g.photo #photoTools { display: flex; bottom: 1em; gap: .5em; font-size: .8em; }
+.g.photo .hud, .g.photo .tb, .g.photo #o, .g.photo #tk, .g.photo #js, .g.photo #i { display: none; }
+#o { position: absolute; top: .6em; right: .6em; display: none; padding: .3em .6em; background: #17301dd9; box-shadow: inset 0 0 0 2px #b6ff9a, 0 .3em 1em #0009; font-size: 1.3em; color: #f4fff0; opacity: .85; }
+.g #o { display: flex; }
+.p #o { display: none; }
+/* the touch controls (ts): a joystick that comes to where the left thumb lands (push to the rim to run), translucent
+   buttons on the right named for what they do right now, and bigger choice icons over the creature in reach */
+.tb, #js { position: absolute; display: none; }
+.tb { flex-direction: column; gap: .1em; width: 17vmin; height: 17vmin; border-radius: 50%; padding: 0; background: #ffffff26; box-shadow: inset 0 0 0 2px #ffffff70, 0 .2em 1em #0004; color: #fff; font-size: max(10px, 2.6vmin); letter-spacing: .06em; text-shadow: 0 1px 3px #000a; }
+.tb svg { width: 42%; height: 42%; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.tb:active, .tb.on { background: #b6ff9a59; box-shadow: inset 0 0 0 2px #d2ffb8, 0 0 1.2em #3fcf5f80; }
+.ts .g .tb, .ts .g #js { display: flex; }
+.ts #hint { display: none; }
+#tj { right: 4vmin; bottom: 5vmin; width: 22vmin; height: 22vmin; font-size: max(11px, 3vmin); }
+#tc { right: 28vmin; bottom: 3vmin; }
+#ta { right: 7vmin; bottom: 30vmin; }
+#tr { right: 26vmin; bottom: 22vmin; width: 13vmin; height: 13vmin; }
+#tn { right: .6em; top: 4.6em; width: 12vmin; height: 12vmin; }
+#js { left: 0; top: 0; width: 30vmin; height: 30vmin; margin: -15vmin 0 0 -15vmin; border-radius: 50%; background: radial-gradient(#ffffff10 55%, #ffffff2a); box-shadow: inset 0 0 0 2px #ffffff60; opacity: .55; pointer-events: none; transition: opacity .2s; }
+#js.on { opacity: 1; }
+#js i { position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; border-radius: 50%; background: #ffffff59; box-shadow: inset 0 0 0 2px #fffa, 0 .2em .6em #0006; }
+#js.run i { background: #b6ff9a99; }
+#i { position: absolute; top: 11em; left: 1.2em; margin: 0; font: .8em/1.6 ui-monospace, Consolas, monospace; white-space: pre-wrap; text-shadow: 0 1px 4px #000; pointer-events: none; }
+/* over the world: the choices for the creature in reach, what the others are doing, the spar score, friends */
+#ia, #em, #em > * { left: 0; top: 0; will-change: transform; }
+#ia { text-align: center; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+#ia.on { opacity: 1; visibility: visible; }
+#ia p { margin-bottom: .3em; font-size: .8em; letter-spacing: .08em; text-transform: uppercase; }
+#ia div { display: flex; gap: .45em; }
+#ia button { position: relative; width: 2.7em; height: 2.7em; padding: 0; border-radius: 50%; background: #0b1a10c4; box-shadow: inset 0 0 0 2px #fff6, 0 .2em .6em #0008; pointer-events: auto; }
+#ia svg, #em svg { width: 1.5em; height: 1.5em; fill: currentColor; }
+#ia kbd { position: absolute; right: -.35em; bottom: -.35em; min-width: 1.5em; padding: .1em 0; border-radius: .4em; background: #f4fff0; color: #17301d; font: 800 .65em/1.2 system-ui, sans-serif; }
+#ia button:nth-child(1), [data-k='1'] { color: #ff86ac; }
+#ia button:nth-child(2), [data-k='2'] { color: #ffd65c; }
+#ia button:nth-child(3), [data-k='3'] { color: #8fe3ff; }
+#ia .x svg { fill: none; stroke: currentColor; stroke-width: 2; }
+.ts #ia kbd { display: none; }
+.ts #ia div { gap: 2.5vmin; }
+.ts #ia button { width: 14vmin; height: 14vmin; }
+.ts #ia svg { width: 55%; height: 55%; }
+#em > * { position: absolute; display: none; filter: drop-shadow(0 .1em .25em #000b); }
+#em > .on { display: block; }
+#em use { animation: bob .7s ease-in-out infinite alternate; transform-origin: 50% 50%; }
+@keyframes bob { to { transform: translateY(-2px) scale(1.12); } }
+#hp { top: .8em; left: 0; right: 0; text-align: center; font-size: 1.2em; letter-spacing: .12em; white-space: pre; }
+#pt { top: 2.9em; left: 1.3em; font-size: .8em; opacity: .9; }
+/* playing together (only in a build with a room server: build.mjs leaves out everything between the rooms markers
+   otherwise): the Room tab (greyed out while the valley loads; in a room, how many are in it) and its page (o1 rows
+   before joining, o2 in a room), the room line by the orb counter, name tags and speech bubbles over the others, the
+   chat log, the quick chat (its button, T or a gamepad's Back) */
+/*rooms*/
+#rb { min-width: 1.5em; padding: .1em .4em; border-radius: 1em; background: #b6ff9a; color: #17301d; font-style: normal; letter-spacing: 0; }
+#rb:empty { display: none; }
+#tg .o2, #tg.in .o1, #rs:empty { display: none; }
+#tg.in .o2 { display: flex; }
+.row input { flex: 2.4; min-width: 0; padding: .55em .8em; border: 0; border-radius: .5em; background: #0b1a10; box-shadow: inset 0 0 0 2px #b6ff9a40; font: inherit; color: #f4fff0; }
+.row input:focus { outline: 0; box-shadow: inset 0 0 0 2px #b6ff9a; }
+#cd, #rc { text-transform: uppercase; letter-spacing: .3em; }
+#rc { flex: 1.4; font-size: 1.15em; }
+#ro { flex-wrap: wrap; justify-content: center; gap: .4em; font-size: .8em; }
+#ro i { padding: .25em .8em; border-radius: 1em; background: #0b1a10b8; font-style: normal; }
+#ro .t1, #nt .t1 b { color: #ffd24d; }
+#ro .t2, #nt .t2 b { color: #b4c2ff; }
+#rs { font-size: .8em; color: #ffe39a; }
+#rl { margin-left: .8em; font-size: .55em; letter-spacing: .12em; text-transform: uppercase; vertical-align: .3em; }
+#rh { display: none; }
+#rh.on { display: block; }
+#nt { left: 0; top: 0; }
+#nt > * { position: absolute; left: 0; top: 0; display: none; text-align: center; will-change: transform; }
+#nt > .on { display: block; }
+#nt b { font-size: .75em; letter-spacing: .05em; white-space: nowrap; }
+#nt i { display: block; margin: 0 auto .35em; padding: .3em .8em; border-radius: .9em; background: #f4fff0; box-shadow: 0 .2em .6em #0007; color: #17301d; font-style: normal; white-space: nowrap; text-shadow: none; }
+#nt i:empty { display: none; }
+#cl { top: 4.6em; left: 1.3em; font-size: .8em; }
+#cl p { margin-bottom: .25em; }
+#tq { position: absolute; top: .6em; right: 3em; display: none; padding: .3em .6em; background: #17301dd9; box-shadow: inset 0 0 0 2px #b6ff9a, 0 .3em 1em #0009; font-size: 1.3em; color: #f4fff0; opacity: .85; }
+#tq svg { width: 1em; height: 1.2em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
+.g #tq { display: flex; }
+.p #tq { display: none; }
+#qc { top: 3.6em; right: .6em; display: none; flex-direction: column; gap: .3em; }
+.g #qc.on { display: flex; }
+#qc button { justify-content: flex-start; padding: .45em .9em; background: #0b1a10d9; box-shadow: inset 0 0 0 2px #b6ff9a55; color: #f4fff0; letter-spacing: .03em; text-transform: none; pointer-events: auto; }
+#qc .sel { box-shadow: inset 0 0 0 3px #fff; }
+#qc kbd { min-width: 1.5em; padding: .1em 0; border-radius: .4em; background: #f4fff0; color: #17301d; font: 800 .7em/1.2 system-ui, sans-serif; text-align: center; }
+.ts #qc kbd, .gp #qc kbd { display: none; }
+.ts #qc { right: calc(12vmin + 1.2em); }
+.ts #qc button { padding: 1.6vmin 3vmin; }
+/* the room's games: the Game row (the host starts one, Stop ends it) and its rules; the bar at the top (the game, the
+   time, the scores), the countdown, the arrow to the goal, the results */
+#gs { display: none; }
+#gd { justify-content: center; max-width: 34em; font-size: .78em; opacity: .85; }
+#mb { top: .8em; left: 0; right: 0; text-align: center; font-size: 1.05em; letter-spacing: .04em; }
+#mb, #cn, #ar { opacity: 0; transition: opacity .3s; }
+#mb.on, #cn.on, #ar.on { opacity: 1; }
+#cn { top: 24%; left: 0; right: 0; text-align: center; }
+#cn b { display: block; font: 900 5em/1 system-ui, sans-serif; }
+#cn span { display: block; max-width: 32em; margin: .5em auto 0; padding: 0 1em; font-size: .95em; }
+#ar { top: 2.6em; left: 50%; width: 4em; margin-left: -2em; text-align: center; }
+#ar svg { width: 1.6em; height: 1.6em; fill: #ffe680; filter: drop-shadow(0 0 .3em #000b); }
+#ar span { display: block; font-size: .7em; }
+#rz { top: 50%; left: 50%; min-width: 17em; max-width: 90vw; padding: 1em 1.6em; border-radius: .8em; background: #0b1a10e6; box-shadow: 0 .4em 2em #000a; text-align: center; opacity: 0; visibility: hidden; transform: translate(-50%, -50%) scale(.92); transition: opacity .3s, visibility .3s, transform .3s; pointer-events: auto; }
+#rz.on { opacity: 1; visibility: visible; transform: translate(-50%, -50%); }
+#rz b { display: block; margin-bottom: .6em; font-size: 1.3em; color: #ffe680; }
+#rz ol { margin: 0; padding: 0; list-style: none; text-align: left; }
+#rz li { display: flex; justify-content: space-between; gap: 2em; padding: .15em 0; }
+#rz i { font-style: normal; opacity: .85; }
+#rz span { display: block; margin-top: .6em; font-size: .75em; opacity: .8; }
+#rz span:empty { display: none; }
+#rz .t1 { color: #ffd24d; }
+#rz .t2 { color: #b4c2ff; }
+/*/rooms*/
+</style>
+</head>
+<body class=l>
+<canvas id=c></canvas>
+<div id=m>
+  <h1><b>Open</b>World</h1>
+  <div id=a>
+    <div id=g>
+      <div id=l><div id=p><i id=b></i></div><p id=s>Waking up…</p>
+        <p id=tp>
+          <i>Golems throw stones, and pound from the air for a quake.</i>
+          <i>Birds fly while they have breath, then glide.</i>
+          <i>Frogs swim fastest, and their tongue grabs orbs.</i>
+          <i>Slimes climb cliffs: just keep moving into one.</i>
+          <i>Walk up to a creature to befriend it, spar or dance.</i>
+          <i>Friends follow you, and you can play as any of them.</i>
+          <i>Glowing orbs hide all over the valley.</i>
+          <!--rooms--><i>Make a room and share its code: up to 10 can play.</i>
+          <i>Room games: Orb Rush, Goo Tag, Spar, Capture the Glow.</i><!--/rooms-->
+          <i>Slow to load? Pick Low or WebGL2 under Settings.</i>
+        </p>
+      </div>
+      <button id=d>Play</button>
+    </div>
+    <nav id=nv><kbd>LB</kbd><button class=on>Play</button><!--rooms--><button id=nr>Room<i id=rb></i></button><!--/rooms--><button>Journal</button><button>Settings</button><kbd>RB</kbd></nav>
+    <div id=pg>
+      <div class=on>
+        <p class=row><label for=mp>Map</label><select id=mp aria-describedby=ma></select></p>
+        <p id=ma></p>
+        <p id=ch class=row><span>Play as</span><button data-d="Bouncy and sticky: climbs cliffs, pounds the ground, swims.">Slime</button><button data-d="Light and quick: flies while it has breath, glides, sings.">Bird</button><button data-d="Heavy and slow: throws stones, quakes the ground, walks the lake bed.">Golem</button><button data-d="Small and springy: long leaps, a tongue for orbs, the best swimmer.">Frog</button></p>
+        <p id=cw></p>
+        <div id=k class=kl>
+          <p>
+            <i><b>W</b><b>A</b><b>S</b><b>D</b></i>Move
+            <i><b>Space</b></i>Jump, fly, swim up
+            <i><b>Shift</b></i>Hop fast, roll
+            <i><b>C</b></i>Crouch, pound, swim down
+            <i><b>F</b></i>Tongue, song, throw
+          </p>
+          <p>
+            <i><b>Mouse</b></i>Look, wheel to zoom
+            <i><b>1</b><b>2</b><b>3</b></i>Befriend, spar, dance
+            <i><b>Tab</b></i>Play as a friend
+            <i><b>E</b></i>Talk to a guide
+            <!--rooms--><i><b>T</b></i>Quick chat in a room<!--/rooms-->
+            <i><b>Esc</b></i>Menu
+            <i><b>M</b><b>H</b></i>Mute, stats
+          </p>
+        </div>
+        <div id=kp class=kl>
+          <p>
+            <i><b>L stick</b></i>Move
+            <i><b>A</b></i>Jump, fly, swim up
+            <i><b>RT</b></i>Hop fast, roll
+            <i><b>B</b></i>Crouch, pound, swim down
+            <i><b>X</b></i>Tongue, song, throw
+          </p>
+          <p>
+            <i><b>R stick</b></i>Look
+            <i><b>LB</b><b>RB</b></i>Zoom; menu tabs
+            <i><b>↑</b><b>←</b><b>→</b></i>Befriend, spar, dance
+            <i><b>Y</b></i>Play as a friend
+            <i><b>Back</b></i>Talk to a guide<!--rooms--> / chat<!--/rooms-->
+            <i><b>Start</b></i>Menu
+          </p>
+        </div>
+        <p id=h>Left thumb: the joystick, push it to the rim to run · drag on the right to look, pinch to zoom · tap the icons over a creature to befriend, spar or dance<!--rooms--> · in a room, the speech bubble button opens the quick chat<!--/rooms--></p>
+      </div>
+      <!--rooms--><div id=tg>
+        <p id=rm></p>
+        <p class="row o1"><span>Together</span><input id=nm maxlength=16 placeholder="Your name" autocomplete=off spellcheck=false><button id=mk>New room</button></p>
+        <p class="row o1"><span>Room code</span><input id=cd maxlength=5 placeholder=ABCDE autocomplete=off spellcheck=false><button id=jn>Join</button></p>
+        <p class="row o2"><span>Room</span><b id=rc></b><button id=cp>Copy link</button><button id=lv>Leave</button></p>
+        <p class="row o2" id=tm><span>Team</span><button>None</button><button>Sun</button><button>Moon</button></p>
+        <p class="row o2" id=gm><span>Game</span><button data-m=rush>Orb Rush</button><button data-m=tag>Goo Tag</button><button data-m=spar>Spar</button><button data-m=glow>Glow</button><button id=gs>Stop</button></p>
+        <p class=o2 id=gd></p>
+        <p class=o2 id=ro></p>
+        <p id=rs></p>
+      </div><!--/rooms-->
+      <div id=journal>
+        <p id=jd></p><p id=jg></p><p id=jo></p><p id=jw></p>
+        <div id=je><button id=jr hidden>Replay trial</button><button id=jtime>Time</button><button id=jphoto>Photo mode</button></div>
+      </div>
+      <div>
+        <p id=q class=row><span>Detail</span><button>Low</button><button>Medium</button><button>High</button></p>
+        <p id=r class=row><span>Renderer</span><button>WebGPU</button><button>WebGL2</button></p>
+        <p id=ct class=row><span>Controls</span><button>Auto</button><button>Touch</button><button>Keyboard</button><button>Gamepad</button></p>
+      </div>
+    </div>
+  </div>
+</div>
+<p id=c2 class=hud><svg viewBox="0 0 24 24"><path d="M12 1l2.6 7.4L22 11l-7.4 2.6L12 21l-2.6-7.4L2 11l7.4-2.6z"/></svg><span id=n></span><!--rooms--><span id=rl></span><!--/rooms--></p>
+<p id=pt class=hud></p>
+<p id=st class=hud><i></i></p>
+<p id=hp class=hud></p>
+<p id=t class=hud></p>
+<p id=hint class=hud></p>
+<div id=ia class=hud><p id=ian></p><div><button title=Befriend><svg viewBox="0 0 24 24"><use href=#ih /></svg><kbd>1</kbd></button><button title=Spar><svg viewBox="0 0 24 24"><use href=#is /></svg><kbd>2</kbd></button><button title=Dance><svg viewBox="0 0 24 24"><use href=#in /></svg><kbd>3</kbd></button></div></div>
+<div id=em class=hud><svg viewBox="0 0 24 24"><use/></svg><svg viewBox="0 0 24 24"><use/></svg><svg viewBox="0 0 24 24"><use/></svg><svg viewBox="0 0 24 24"><use/></svg><svg viewBox="0 0 24 24"><use/></svg><svg viewBox="0 0 24 24"><use/></svg><svg viewBox="0 0 24 24"><use/></svg><svg viewBox="0 0 24 24"><use/></svg></div>
+<button id=o aria-label=Menu>≡</button>
+<p id=qb class=hud></p>
+<button id=tk>Talk</button>
+<div id=photoTools><button id=ps>Save PNG</button><button id=px>Exit photo</button></div>
+<!--rooms--><div id=rh><div id=nt class=hud></div><div id=cl class=hud></div><div id=qc class=hud></div><button id=tq aria-label="Quick chat"><svg viewBox="0 0 24 24"><path d="M4 4h16v12h-9l-5 4v-4H4z"/></svg></button><p id=mb class=hud></p><div id=cn class=hud><b></b><span></span></div><div id=ar class=hud><svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z"/></svg><span></span></div><div id=rz class=hud><b></b><ol></ol><span></span></div></div><!--/rooms-->
+<button id=tj class=tb aria-label=Jump><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg><span>Jump</span></button>
+<button id=tc class=tb aria-label=Crouch><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg><span>Crouch</span></button>
+<button id=ta class=tb aria-label=Action><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6"/></svg><span>Action</span></button>
+<button id=tr class=tb aria-label=Run><svg viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 7l5 5-5 5"/></svg><span>Run</span></button>
+<button id=tn class=tb aria-label="Play as a friend" style=visibility:hidden><svg viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg></button>
+<div id=js><i></i></div>
+<pre id=i></pre>
+<!-- icons: a heart (befriend), crossed swords (spar), a note (dance) -->
+<svg width=0 height=0 style=position:absolute aria-hidden=true>
+<symbol id=ih viewBox="0 0 24 24"><path d="M12 21.3C5.5 16.6 2 13 2 8.6 2 5.5 4.4 3 7.4 3c1.9 0 3.6 1 4.6 2.6C13 4 14.7 3 16.6 3 19.6 3 22 5.5 22 8.6c0 4.4-3.5 8-10 12.7z"/></symbol>
+<symbol id=is viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2.6 stroke-linecap=round><path d="M4 4l11 11M20 4L9 15M12.5 17.5l5-5M6.5 12.5l5 5M17 17l3 3M7 17l-3 3"/></symbol>
+<symbol id=in viewBox="0 0 24 24"><path d="M11 3h7v4h-5v10a4 4 0 1 1-2-3.46z"/></symbol>
+</svg>
+<script>
+/*SCRIPT*/
+</script>
+</body>
+</html>
