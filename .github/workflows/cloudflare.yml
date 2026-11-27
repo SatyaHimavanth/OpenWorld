@@ -53,12 +53,18 @@ jobs:
         run: mkdir _site && cp index.html _site/
 
       - name: Publish game to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy _site --project-name=openworld
-          gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: server
+        run: |
+          for attempt in 1 2 3; do
+            if ./node_modules/.bin/wrangler pages deploy ../_site --project-name=openworld; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Pages publish failed; retrying in 30 seconds (attempt $((attempt + 1)) of 3)."
+              sleep 30
+            fi
+          done
+          exit 1
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
